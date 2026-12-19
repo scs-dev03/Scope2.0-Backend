@@ -21,12 +21,13 @@ const getBrandByUser = async (req, res) => {
 
     if (role == 6) {
       const result = await pool.request()
-        .query(` use [z_scope]
-        SELECT DISTINCT Brand, BrandID
-        FROM LocationInfo
-        WHERE status = 1
-        order by Brand 
-      `);
+        .query(` use [z_scope] 
+      select vcbrand Brand , bm.bigid BrandID
+      from Dealer_Master dm
+	    JOIN brand_master bm on bm.bigid = dm.BrandID
+	    JOIN Dealer_Workshop_Master dwm on dwm.DealerID = dm.bigid
+	    where  dwm.status = 1 
+	    group by vcbrand , bm.bigid`);
       // console.log(result);
 
       res.status(200).json({ Data: result.recordset });
@@ -34,10 +35,14 @@ const getBrandByUser = async (req, res) => {
 
       const result = await pool.request()
         .input('userid', sql.Int, userid)
-        .query(` use [z_scope]
-        SELECT DISTINCT Brand, BrandID
-        FROM LocationInfo
-        WHERE bdmcode = @userid and status = 1 
+        .query(` 
+      use [z_scope] 
+      select vcbrand Brand , bm.bigid BrandID
+      from Dealer_Master dm
+      JOIN Dealer_Workshop_Master dwm on dwm.DealerID = dm.bigid
+      JOIN brand_master bm on bm.bigid = dm.BrandID
+	    where (bdmcode = ${userid} or zbdmcode = ${userid} or fscode = ${userid}) and   dwm.status = 1 
+	    group by vcbrand , bm.bigid
       `);
       // console.log(result);
 
@@ -49,51 +54,59 @@ const getBrandByUser = async (req, res) => {
 };
 
 const getDealerByUser = async (req, res) => {
- try {
-   const pool = await getPool()
-   const { userid, brandid } = req.body
-   if (!userid || !brandid) {
-     return res.status(400).json({
-       message: `userid and brandid are required`
-     })
-   }
-   const roleResult = await pool.request().query(`use [z_scope] select roleID from adminmaster_gen where bintid_pk = ${userid}`)
-   const role = roleResult.recordset[0].roleID;
- 
-   // const oldquery = `use [z_scope]
-   //   select distinct dealer , dealerid from LocationInfo where  brandid = ${brandid} and bdmcode = ${userid} and status = 1`
-   // console.log(query);
-   if (role == 6) {
-     const result = await pool.request()
-       .query(` use [z_scope]
-         SELECT DISTINCT dealer, dealerid
-         FROM LocationInfo
+  try {
+    const pool = await getPool()
+    const { userid, brandid } = req.body
+    if (!userid || !brandid) {
+      return res.status(400).json({
+        message: `userid and brandid are required`
+      })
+    }
+    const roleResult = await pool.request().query(`use [z_scope] select roleID from adminmaster_gen where bintid_pk = ${userid}`)
+    const role = roleResult.recordset[0].roleID;
+
+    // const oldquery = `use [z_scope]
+    //   select distinct dealer , dealerid from LocationInfo where  brandid = ${brandid} and bdmcode = ${userid} and status = 1`
+    // console.log(query);
+    if (role == 6) {
+      const result = await pool.request()
+        .query(` use [z_scope]
+         SELECT vcName dealer, bigid dealerid
+         FROM Dealer_Master
          WHERE status = 1 and brandid = ${brandid}
          order by dealer 
        `);
-     // console.log(result);
- 
-     res.status(200).json({ Data: result.recordset });
-   }
-   else {
-     const query = `use [z_scope] select distinct dealer , dealerid 
-     from LocationInfo where brandid = ${brandid}
-     and bdmcode = ${userid} 
+      // console.log(result);
+
+      res.status(200).json({ Data: result.recordset });
+    }
+    else {
+      //  const query = `use [z_scope] select distinct dealer , dealerid 
+      //  from LocationInfo where brandid = ${brandid}
+      //  and bdmcode = ${userid} 
+      //  and   status = 1
+      //  union 
+      //  select distinct dealer , dealerid 
+      //  from LocationInfo where brandid = ${brandid}
+      //  and zbdmcode = ${userid} 
+      //  and   status = 1`
+      const query = `
+    use [z_scope] select 
+    vcName dealer , bigid dealerid 
+     from Dealer_Master 
+	  where brandid = ${brandid}
+     and (bdmcode = ${userid}  or  zbdmcode = ${userid}  or fscode = ${userid})
      and   status = 1
-     union 
-     select distinct dealer , dealerid 
-     from LocationInfo where brandid = ${brandid}
-     and zbdmcode = ${userid} 
-     and   status = 1`
-     const result = await pool.request().query(query)
-     res.status(200).json({
-       Data: result.recordset
-     })
-   }
- 
- } catch (error) {
-  res.status(500).json({ Error: error.message });
- }
+    `
+      const result = await pool.request().query(query)
+      res.status(200).json({
+        Data: result.recordset
+      })
+    }
+
+  } catch (error) {
+    res.status(500).json({ Error: error.message });
+  }
 }
 const getDashboardbyDealer = async (req, res) => {
   const pool = await getPool();
@@ -254,7 +267,7 @@ const uploadSchedule = async (req, res) => {
     if (isUserValid) {
       let parsedDashboardCodes;
       try {
-        parsedDashboardCodes = JSON.parse(JSON.stringify(dashboardcodes)); 
+        parsedDashboardCodes = JSON.parse(JSON.stringify(dashboardcodes));
         if (!Array.isArray(parsedDashboardCodes) || parsedDashboardCodes.length === 0) {
           throw new Error("Invalid dashboardcodes format.");
         }
@@ -591,11 +604,11 @@ const fetchRequests = async (userid) => {
 
     query += ` ORDER BY reqid DESC;`;
 
-    
+
     //  Step 3: Execute query and return result
     const result = await pool.request().query(query);
     // console.log(result.recordset);
-    
+
     return result.recordset;
 
   } catch (error) {
@@ -852,7 +865,7 @@ async function scheduleTask() {
           case 17: return refreshGainerMini(task.reqid)
           default:
             throw new Error(`Invalid dashboardCode: ${task.dashboardcode} for reqid: ${task.reqid}`)
-            // return null;
+          // return null;
         }
       } catch (error) {
         throw new Error(`Error processing dashboardCode ${task.dashboardcode} for reqid: ${task.reqid}:, ${error.message}`)
