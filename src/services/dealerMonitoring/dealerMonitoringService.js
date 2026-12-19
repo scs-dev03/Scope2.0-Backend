@@ -1,6 +1,7 @@
 import { getPool } from "../../db/db.js";
 import sql from 'mssql'
 import { ApiError } from "../../utils/ApiError.js";
+
 const partInfo = async (brandid, partnumber) => {
   try {
     const pool = await getPool()
@@ -194,9 +195,9 @@ const groupStock = async (brandid, dealerid, locationid, partnumber) => {
       .input('InputBrandID', sql.Int, brandid)
       .input('InputLocationID', sql.Int, locationid)
       .input('InputDealerid', sql.Int, dealerid)
-      .execute('USP_GroupFreeStockwStockQuality_VB');
-
-    console.log(result.recordset);
+      .execute('z_scope.dbo.USP_GroupFreeStockwStockQuality_VB');
+    //USP_GroupFreeStockwStockQuality_VB_OLD
+    // console.log(result.recordset);
 
     return result
 
@@ -391,6 +392,7 @@ const groupNorms = async (brandid, dealerid, locationid, partnumber) => {
 
   }
 }
+
 const jobCardByVehicleService = async (filter, vehicleno, dealerid) => {
   try {
     const pool = await getPool()
@@ -604,53 +606,58 @@ const locationwisePPNIValueService = async (dealerid, jobcardstatus, nonstockabl
       .input('All_Time_NonStck', sql.VarChar, nonstockable || null)
       .input('JobCardStatus', sql.VarChar, jobcardstatus || null)
       .input('rate', sql.VarChar, rate || null)
+      .input('DealerId', sql.VarChar, dealerid)
+      .input('View', sql.VarChar, 'LOCATION')
 
     // console.log(request);
 
-    const tableName = `ppni_report_${dealerid}`;
+    // const tableName = `ppni_report_${dealerid}`;
 
-    const query = `
-    
-    DECLARE @d VARCHAR(10) = '${month}';
-    DECLARE @firstDate DATE = TRY_CONVERT(DATE, '01-' + @d, 105);
-    DECLARE @lastDate DATE = EOMONTH(@firstDate);
-    
+    // const query = `
 
-    ;WITH T1 AS
-    		(
-    		  SELECT A.Part_Number1,C.Qty,A.Current_status,A.LocationID,A.Dealerid,A.BIGID ,A.JobLineCloseDate  
-    		  FROM z_scope..Create_Order_Request_TD001_${dealerid} A
-    		  LEFT JOIN z_scope..CurrentStock1  B ON (A.LocationID = B.LocationID)
-    		  LEFT  JOIN z_scope..CurrentStock2  C	ON (C.Stockcode   = B.tcode AND C.PartNumber = A.Part_Number)	
-          LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1
-    		  where Type='V' and A.current_status<>'Close' AND C.Qty>0 and pm.PartTypeID = 1 and (@rate IS NULL OR pm.landedcost >= @rate)
-    		)
-    Select A.LocationId , B.Location , B.Advisor , isnull(SUM(B.PPNI_Val),0) PPNI_Value 
-    from T1 A 
-    left join UAD_BI_PPNI..${tableName} B on A.Bigid = B.Bigid
-    where
-    	(
-           @All_Time_NonStck IS NULL
-           OR B.All_Time_NonStck = @All_Time_NonStck
-    	)
-    AND
-     (
-            (@JobCardStatus IS NULL AND b.JobCardStatus IN ('OPEN','CLOSE'))
-            OR
-            (@JobCardStatus IS NOT NULL AND b.JobCardStatus = @JobCardStatus)
-      )
-        AND (
-            @firstDate IS NULL
-            OR (b.DateAdded >= @firstDate AND b.DateAdded <= @lastDate)
-        )
+    // DECLARE @d VARCHAR(10) = '${month}';
+    // DECLARE @firstDate DATE = TRY_CONVERT(DATE, '01-' + @d, 105);
+    // DECLARE @lastDate DATE = EOMONTH(@firstDate);
 
-    GROUP BY A.LocationID , B.Location , B.advisor 
-    HAVING SUM(PPNI_Val)>0
-    order by SUM(PPNI_Val) desc`
+
+    // ;WITH T1 AS
+    // 		(
+    // 		  SELECT A.Part_Number1,C.Qty,A.Current_status,A.LocationID,A.Dealerid,A.BIGID ,A.JobLineCloseDate  
+    // 		  FROM z_scope..Create_Order_Request_TD001_${dealerid} A
+    // 		  LEFT JOIN z_scope..CurrentStock1  B ON (A.LocationID = B.LocationID)
+    // 		  LEFT  JOIN z_scope..CurrentStock2  C	ON (C.Stockcode   = B.tcode AND C.PartNumber = A.Part_Number)	
+    //       LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1
+    // 		  where Type='V' and A.current_status<>'Close' AND C.Qty>0 and pm.PartTypeID = 1 and (@rate IS NULL OR pm.landedcost >= @rate)
+    // 		)
+    // Select A.LocationId , B.Location , B.Advisor , isnull(SUM(B.PPNI_Val),0) PPNI_Value 
+    // from T1 A 
+    // left join UAD_BI_PPNI..${tableName} B on A.Bigid = B.Bigid
+    // where
+    // 	(
+    //        @All_Time_NonStck IS NULL
+    //        OR B.All_Time_NonStck = @All_Time_NonStck
+    // 	)
+    // AND
+    //  (
+    //         (@JobCardStatus IS NULL AND b.JobCardStatus IN ('OPEN','CLOSE'))
+    //         OR
+    //         (@JobCardStatus IS NOT NULL AND b.JobCardStatus = @JobCardStatus)
+    //   )
+    //     AND (
+    //         @firstDate IS NULL
+    //         OR (b.DateAdded >= @firstDate AND b.DateAdded <= @lastDate)
+    //     )
+
+    // GROUP BY A.LocationID , B.Location , B.advisor 
+    // HAVING SUM(PPNI_Val)>0
+    // order by SUM(PPNI_Val) desc`
 
     // console.log(query);
 
-    const result = await request.query(query);
+    // const result = await request.query(query);
+
+    const result = await request.execute('z_scope.dbo.USP_APP_PPNI');
+
     return result;
   } catch (error) {
     throw new Error(`locationwisePPNIValueService failed: ${error.message}`);
@@ -666,6 +673,9 @@ const advisorwisePPNIValueService = async (dealerid, locationid, jobcardstatus, 
       .input('All_Time_NonStck', sql.VarChar(1), nonstockable)
       .input('JobCardStatus', sql.VarChar(10), jobcardstatus)
       .input('rate', sql.VarChar, rate || null)
+      .input('DealerId', sql.VarChar, dealerid)
+      .input('View', sql.VarChar, 'ADVISOR')
+
 
     // const query = `
     //       USE [UAD_BI_PPNI];
@@ -703,49 +713,49 @@ const advisorwisePPNIValueService = async (dealerid, locationid, jobcardstatus, 
     //       ORDER BY PPNI_Value DESC;
     // `
 
-    const query = `
-      DECLARE @d VARCHAR(10) = '${month}';
-      DECLARE @firstDate DATE = TRY_CONVERT(DATE, '01-' + @d, 105);
-      DECLARE @lastDate DATE = EOMONTH(@firstDate);
-      --declare @JobCardStatus varchar(50) = 'Close';
-      -- declare @All_Time_NonStck varchar(50) = NULL;
+    // const query = `
+    //   DECLARE @d VARCHAR(10) = '${month}';
+    //   DECLARE @firstDate DATE = TRY_CONVERT(DATE, '01-' + @d, 105);
+    //   DECLARE @lastDate DATE = EOMONTH(@firstDate);
+    //   --declare @JobCardStatus varchar(50) = 'Close';
+    //   -- declare @All_Time_NonStck varchar(50) = NULL;
 
-      ;WITH T1 AS
-      		(
-      		  SELECT A.Part_Number1,C.Qty,A.Current_status,A.LocationID,A.Dealerid,A.BIGID ,A.JobLineCloseDate  
-      		  FROM z_scope..Create_Order_Request_TD001_${dealerid} A
-      		  LEFT JOIN z_scope..CurrentStock1  B ON (A.LocationID = B.LocationID)
-      		  LEFT  JOIN z_scope..CurrentStock2  C	ON (C.Stockcode   = B.tcode AND C.PartNumber = A.Part_Number)
-            LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1	
-      		  where Type='V' and A.locationid = ${locationid} and A.current_status<>'Close' AND C.Qty>0 AND pm.PartTypeID = 1 and (@rate IS NULL OR pm.landedcost >= @rate)
-      		  )
-      Select  B.Advisor , isnull(SUM(B.PPNI_Val),0) PPNI_Value
-      from T1 A 
-      left join UAD_BI_PPNI..PPNI_report_${dealerid} B on A.Bigid = B.Bigid
-      where
-      	(
-             @All_Time_NonStck IS NULL
-             OR B.All_Time_NonStck = @All_Time_NonStck
-      	)
-      AND
-       (
-              (@JobCardStatus IS NULL AND b.JobCardStatus IN ('OPEN','CLOSE'))
-              OR
-              (@JobCardStatus IS NOT NULL AND b.JobCardStatus = @JobCardStatus)
-        )
-          AND (
-              @firstDate IS NULL
-              OR (b.DateAdded >= @firstDate AND b.DateAdded <= @lastDate)
-          )
+    //   ;WITH T1 AS
+    //   		(
+    //   		  SELECT A.Part_Number1,C.Qty,A.Current_status,A.LocationID,A.Dealerid,A.BIGID ,A.JobLineCloseDate  
+    //   		  FROM z_scope..Create_Order_Request_TD001_${dealerid} A
+    //   		  LEFT JOIN z_scope..CurrentStock1  B ON (A.LocationID = B.LocationID)
+    //   		  LEFT  JOIN z_scope..CurrentStock2  C	ON (C.Stockcode   = B.tcode AND C.PartNumber = A.Part_Number)
+    //         LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1	
+    //   		  where Type='V' and A.locationid = ${locationid} and A.current_status<>'Close' AND C.Qty>0 AND pm.PartTypeID = 1 and (@rate IS NULL OR pm.landedcost >= @rate)
+    //   		  )
+    //   Select  B.Advisor , isnull(SUM(B.PPNI_Val),0) PPNI_Value
+    //   from T1 A 
+    //   left join UAD_BI_PPNI..PPNI_report_${dealerid} B on A.Bigid = B.Bigid
+    //   where
+    //   	(
+    //          @All_Time_NonStck IS NULL
+    //          OR B.All_Time_NonStck = @All_Time_NonStck
+    //   	)
+    //   AND
+    //    (
+    //           (@JobCardStatus IS NULL AND b.JobCardStatus IN ('OPEN','CLOSE'))
+    //           OR
+    //           (@JobCardStatus IS NOT NULL AND b.JobCardStatus = @JobCardStatus)
+    //     )
+    //       AND (
+    //           @firstDate IS NULL
+    //           OR (b.DateAdded >= @firstDate AND b.DateAdded <= @lastDate)
+    //       )
 
-      GROUP BY  B.advisor 
-      HAVING SUM(PPNI_Val)>0
-      order by SUM(PPNI_Val) desc
+    //   GROUP BY  B.advisor 
+    //   HAVING SUM(PPNI_Val)>0
+    //   order by SUM(PPNI_Val) desc
 
-    `
+    // `
     request.input('LocationID', sql.Int, locationid);
 
-    const result = await request.query(query);
+    const result = await request.execute('z_scope.dbo.USP_APP_PPNI');
     return result;
   } catch (error) {
     throw new Error(`advisorwisePPNIValueService failed: ${error.message}`);
@@ -757,83 +767,90 @@ const vehiclewisePPNIValueService = async (dealerid, locationid, jobcardstatus, 
   try {
     const pool = await getPool();
     const request = pool.request()
-      //   .input('All_Time_NonStck', sql.VarChar, nonstockable)
-      //   .input('JobCardStatus', sql.VarChar, jobcardstatus)
-      //   .input('locationid', sql.Int, locationid)
-      //   .input('advisor', sql.VarChar, advisor);
+      .input('All_Time_NonStck', sql.VarChar, nonstockable)
+      .input('JobCardStatus', sql.VarChar, jobcardstatus)
+      .input('locationid', sql.Int, locationid)
+      .input('advisor', sql.VarChar, advisor)
       .input('rate', sql.VarChar, rate || null)
+      .input('DealerId', sql.Int, dealerid)
+      .input('PageNumber', sql.Int, pageno)
+      .input('PageSize', sql.Int, pagesize)
+      .input('View', sql.VarChar, 'VEHICLE')
 
     // Prepare SQL-safe variable strings
-    const advisorSQL =
-      advisor === null || advisor === undefined
-        ? "NULL"
-        : `'${advisor}'`;
-    const jobcardstatusSQL =
-      jobcardstatus === null || jobcardstatus === undefined
-        ? "NULL"
-        : `'${jobcardstatus}'`;
-    const nonstockableSQL =
-      nonstockable === null || nonstockable === undefined
-        ? "NULL"
-        : `'${nonstockable}'`;
+    // const advisorSQL =
+    //   advisor === null || advisor === undefined
+    //     ? "NULL"
+    //     : `'${advisor}'`;
+    // const jobcardstatusSQL =
+    //   jobcardstatus === null || jobcardstatus === undefined
+    //     ? "NULL"
+    //     : `'${jobcardstatus}'`;
+    // const nonstockableSQL =
+    //   nonstockable === null || nonstockable === undefined
+    //     ? "NULL"
+    //     : `'${nonstockable}'`;
 
-    const query = `
-    DECLARE @d VARCHAR(10) = '${month}';
-    Declare @pagesize int = ${pagesize}, @pageno int = ${pageno} ;
-    DECLARE @offset INT = (@pageno - 1) * @pagesize;
-    DECLARE @firstDate DATE = TRY_CONVERT(DATE, '01-' + @d, 105);
-    DECLARE @lastDate DATE = EOMONTH(@firstDate);
-    declare @advisor varchar(50) = ${advisorSQL} ;
-    declare @JobCardStatus varchar(50) = ${jobcardstatusSQL};
-    declare @All_Time_NonStck varchar(50) = ${nonstockableSQL};
+    //     const query = `
+    //     DECLARE @d VARCHAR(10) = '${month}';
+    //     Declare @pagesize int = ${pagesize}, @pageno int = ${pageno} ;
+    //     DECLARE @offset INT = (@pageno - 1) * @pagesize;
+    //     DECLARE @firstDate DATE = TRY_CONVERT(DATE, '01-' + @d, 105);
+    //     DECLARE @lastDate DATE = EOMONTH(@firstDate);
+    //     declare @advisor varchar(50) = ${advisorSQL} ;
+    //     declare @JobCardStatus varchar(50) = ${jobcardstatusSQL};
+    //     declare @All_Time_NonStck varchar(50) = ${nonstockableSQL};
 
-    ;WITH T1 AS
-(
-    SELECT
-        A.Part_Number1,
-        A.Vehiclenumber,
-        C.Qty       AS StockQty,  
-        A.Current_status,
-        A.LocationID,
-        A.Dealerid,
-        A.BIGID,
-        A.JobLineCloseDate
-    FROM z_scope..Create_Order_Request_TD001_${dealerid} A
-    LEFT JOIN z_scope..CurrentStock1 B
-           ON B.LocationID = A.LocationID
-    LEFT JOIN z_scope..CurrentStock2 C
-           ON C.Stockcode = B.tcode
-          AND C.PartNumber = A.Part_Number
-          LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1
-      WHERE A.Locationid = ${locationid}
-      AND A.Type = 'V'
-      AND A.current_status <> 'Close'  and pm.PartTypeID = 1  AND C.Qty>0 and (@rate IS NULL OR pm.landedcost >= @rate)
-)
-SELECT
-    COUNT(A.Vehiclenumber) OVER() AS TotalCount,
-    A.DealerId,
-    A.LocationId,
-    A.Vehiclenumber,
-    SUM(B.PPNI_Val)                          AS PPNI_Value,
-    COUNT(*)                                  AS NotIssued,    
-    SUM(CASE WHEN  1 = 0 OR (A.StockQty > 0) AND B.PPNI_Val > 0THEN 1 ELSE 0 END) AS InstockCount
-FROM T1 A
-LEFT JOIN UAD_BI_PPNI..PPNI_report_${dealerid} B
-       ON B.Bigid = A.BIGID
-      AND (@All_Time_NonStck IS NULL OR B.All_Time_NonStck = @All_Time_NonStck)
-      AND (
-            (@JobCardStatus IS NULL  AND B.JobCardStatus IN ('OPEN','CLOSE')) OR
-            (@JobCardStatus IS NOT NULL AND B.JobCardStatus = @JobCardStatus)
-          )
-      AND (@firstDate IS NULL OR (B.DateAdded >= @firstDate AND B.DateAdded <= @lastDate))
-      AND (@advisor IS NULL  OR B.Advisor = @advisor)
-GROUP BY A.Dealerid, A.Locationid, A.Vehiclenumber
-HAVING SUM(B.PPNI_Val) > 0
-ORDER BY SUM(B.PPNI_Val) DESC, A.DealerId, A.LocationId, A.Vehiclenumber
-OFFSET @offset ROWS
-FETCH NEXT @pagesize ROWS ONLY;`
+    //     ;WITH T1 AS
+    // (
+    //     SELECT
+    //         A.Part_Number1,
+    //         A.Vehiclenumber,
+    //         C.Qty       AS StockQty,  
+    //         A.Current_status,
+    //         A.LocationID,
+    //         A.Dealerid,
+    //         A.BIGID,
+    //         A.JobLineCloseDate
+    //     FROM z_scope..Create_Order_Request_TD001_${dealerid} A
+    //     LEFT JOIN z_scope..CurrentStock1 B
+    //            ON B.LocationID = A.LocationID
+    //     LEFT JOIN z_scope..CurrentStock2 C
+    //            ON C.Stockcode = B.tcode
+    //           AND C.PartNumber = A.Part_Number
+    //           LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1
+    //       WHERE A.Locationid = ${locationid}
+    //       AND A.Type = 'V'
+    //       AND A.current_status <> 'Close'  and pm.PartTypeID = 1  AND C.Qty>0 and (@rate IS NULL OR pm.landedcost >= @rate)
+    // )
+    // SELECT
+    //     COUNT(A.Vehiclenumber) OVER() AS TotalCount,
+    //     A.DealerId,
+    //     A.LocationId,
+    //     A.Vehiclenumber,
+    //     SUM(B.PPNI_Val)                          AS PPNI_Value,
+    //     COUNT(*)                                  AS NotIssued,    
+    //     SUM(CASE WHEN  1 = 0 OR (A.StockQty > 0) AND B.PPNI_Val > 0THEN 1 ELSE 0 END) AS InstockCount
+    // FROM T1 A
+    // LEFT JOIN UAD_BI_PPNI..PPNI_report_${dealerid} B
+    //        ON B.Bigid = A.BIGID
+    //       AND (@All_Time_NonStck IS NULL OR B.All_Time_NonStck = @All_Time_NonStck)
+    //       AND (
+    //             (@JobCardStatus IS NULL  AND B.JobCardStatus IN ('OPEN','CLOSE')) OR
+    //             (@JobCardStatus IS NOT NULL AND B.JobCardStatus = @JobCardStatus)
+    //           )
+    //       AND (@firstDate IS NULL OR (B.DateAdded >= @firstDate AND B.DateAdded <= @lastDate))
+    //       AND (@advisor IS NULL  OR B.Advisor = @advisor)
+    // GROUP BY A.Dealerid, A.Locationid, A.Vehiclenumber
+    // HAVING SUM(B.PPNI_Val) > 0
+    // ORDER BY SUM(B.PPNI_Val) DESC, A.DealerId, A.LocationId, A.Vehiclenumber
+    // OFFSET @offset ROWS
+    // FETCH NEXT @pagesize ROWS ONLY;`
 
-    const result = await request.query(query);
+    // console.log(request);
+
+    const result = await request.execute('z_scope.dbo.USP_APP_PPNI');
+    // console.log(result.recordset[0]);
 
     return result;
   }
@@ -861,63 +878,70 @@ const partwisePPNIValueService = async (dealerid, locationid, jobcardstatus, non
         ? "NULL"
         : `'${nonstockable}'`;
 
-    const query = `
+    //   const query = `
 
-    DECLARE @d VARCHAR(10) = '${month}';
-    DECLARE @firstDate DATE = TRY_CONVERT(DATE, '01-' + @d, 105);
-    declare @advisor varchar(50) = ${advisorSQL} ;
-    declare @JobCardStatus varchar(50) = ${jobcardstatusSQL};
-    declare @All_Time_NonStck varchar(50) = ${nonstockableSQL};
-    DECLARE @lastDate DATE = EOMONTH(@firstDate);
-    
-    ;WITH T1 AS
-      (
-		      SELECT A.Part_Number1,A.Vehiclenumber,C.Qty,A.Current_status,A.LocationID,A.Dealerid,A.BIGID ,A.JobLineCloseDate  FROM z_scope..Create_Order_Request_TD001_${dealerid} A
-		      LEFT JOIN z_scope..CurrentStock1  B ON (A.LocationID = B.LocationID)
-		      LEFT JOIN z_scope..CurrentStock2  C	ON (C.Stockcode   = B.tcode AND C.PartNumber = A.Part_Number)	
-          LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1
-		      where A.Locationid = ${locationid} and Vehiclenumber = '${vehicleno}'
-		      AND Type='V' and A.current_status<>'Close' AND C.Qty>0 AND pm.PartTypeID = 1 and (@rate IS NULL OR pm.landedcost >= @rate)
-		  )
-      SELECT A.bigid,A.DealerId,A.LocationId,A.Vehiclenumber,A.Part_Number1 PartNumber,
-       CASE WHEN b.PartNumber = sm.partnumber1 then sm.subpartnumber1 else b.PartNumber end as Latest,
-      B.PartDesc,part_category, b.price,b.Qty as DemandedQty,SUM(B.PPNI_Val) PPNI_Val,isnull(A.Qty,0) StockQty,All_Time_NonStck
-      FROM T1 A
-      LEFT JOIN UAD_BI_PPNI..PPNI_report_${dealerid} B ON( A.BIGID=B.Bigid)
-      left join z_scope..substitution_master sm on sm.Brandid = b.brandid and b.partnumber = sm.partnumber1
-      where
-    ( 
-       @All_Time_NonStck IS NULL
-       OR B.All_Time_NonStck = @All_Time_NonStck
-    )
-    AND
-    (
-        (@JobCardStatus IS NULL AND b.JobCardStatus IN ('OPEN','CLOSE'))
-        OR
-        (@JobCardStatus IS NOT NULL AND b.JobCardStatus = @JobCardStatus)
-    )
-    AND (
-        @firstDate IS NULL
-        OR (b.DateAdded >= @firstDate AND b.DateAdded <= @lastDate)
-        )
-    AND (
-        @advisor IS NULL
-        OR b.Advisor = @advisor
-        )
-    GROUP BY A.bigid,A.Dealerid,A.Locationid,A.Part_Number1,B.PartDesc, 
-          part_category, 
-          b.price,
-          b.PPNI_Val,
-          b.Qty ,
-          All_Time_NonStck,A.Qty,b.PartNumber ,sm.partnumber1, sm.subpartnumber1,A.VehicleNumber
-    HAVING SUM(PPNI_Val)>0 
-    order by SUM(PPNI_Val) desc
-  `
+    //   DECLARE @d VARCHAR(10) = '${month}';
+    //   DECLARE @firstDate DATE = TRY_CONVERT(DATE, '01-' + @d, 105);
+    //   declare @advisor varchar(50) = ${advisorSQL} ;
+    //   declare @JobCardStatus varchar(50) = ${jobcardstatusSQL};
+    //   declare @All_Time_NonStck varchar(50) = ${nonstockableSQL};
+    //   DECLARE @lastDate DATE = EOMONTH(@firstDate);
+
+    //   ;WITH T1 AS
+    //     (
+    // 	      SELECT A.Part_Number1,A.Vehiclenumber,C.Qty,A.Current_status,A.LocationID,A.Dealerid,A.BIGID ,A.JobLineCloseDate  FROM z_scope..Create_Order_Request_TD001_${dealerid} A
+    // 	      LEFT JOIN z_scope..CurrentStock1  B ON (A.LocationID = B.LocationID)
+    // 	      LEFT JOIN z_scope..CurrentStock2  C	ON (C.Stockcode   = B.tcode AND C.PartNumber = A.Part_Number1)	
+    //         LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1
+    // 	      where A.Locationid = ${locationid} and Vehiclenumber = '${vehicleno}'
+    // 	      AND Type='V' and A.current_status<>'Close' AND C.Qty>0 AND pm.PartTypeID = 1 and (@rate IS NULL OR pm.landedcost >= @rate)
+    // 	  )
+    //     SELECT A.bigid,A.DealerId,A.LocationId,A.Vehiclenumber,A.Part_Number1 PartNumber,
+    //      CASE WHEN b.PartNumber = sm.partnumber1 then sm.subpartnumber1 else b.PartNumber end as Latest,
+    //     B.PartDesc,part_category, b.price,b.Qty as DemandedQty,SUM(B.PPNI_Val) PPNI_Val,isnull(A.Qty,0) StockQty,All_Time_NonStck
+    //     FROM T1 A
+    //     LEFT JOIN UAD_BI_PPNI..PPNI_report_${dealerid} B ON( A.BIGID=B.Bigid)
+    //     left join z_scope..substitution_master sm on sm.Brandid = b.brandid and b.partnumber = sm.partnumber1
+    //     where
+    //   ( 
+    //      @All_Time_NonStck IS NULL
+    //      OR B.All_Time_NonStck = @All_Time_NonStck
+    //   )
+    //   AND
+    //   (
+    //       (@JobCardStatus IS NULL AND b.JobCardStatus IN ('OPEN','CLOSE'))
+    //       OR
+    //       (@JobCardStatus IS NOT NULL AND b.JobCardStatus = @JobCardStatus)
+    //   )
+    //   AND (
+    //       @firstDate IS NULL
+    //       OR (b.DateAdded >= @firstDate AND b.DateAdded <= @lastDate)
+    //       )
+    //   AND (
+    //       @advisor IS NULL
+    //       OR b.Advisor = @advisor
+    //       )
+    //   GROUP BY A.bigid,A.Dealerid,A.Locationid,A.Part_Number1,B.PartDesc, 
+    //         part_category, 
+    //         b.price,
+    //         b.PPNI_Val,
+    //         b.Qty ,
+    //         All_Time_NonStck,A.Qty,b.PartNumber ,sm.partnumber1, sm.subpartnumber1,A.VehicleNumber
+    //   HAVING SUM(PPNI_Val)>0 
+    //   order by SUM(PPNI_Val) desc
+    // `
     // console.log(query);
-    const result = await pool.request()
+    const request = await pool.request()
+      .input('All_Time_NonStck', sql.VarChar, nonstockable)
+      .input('JobCardStatus', sql.VarChar, jobcardstatus)
       .input('locationid', sql.Int, locationid)
+      .input('advisor', sql.VarChar, advisor)
       .input('rate', sql.VarChar, rate || null)
-      .query(query)
+      .input('DealerId', sql.Int, dealerid)
+      .input('VehicleNumber', sql.VarChar, vehicleno)
+      .input('View', sql.VarChar, 'PART')
+
+    const result = request.execute('z_scope.dbo.USP_APP_PPNI');
 
 
     return result
@@ -935,48 +959,58 @@ const PPNIVALUE12MonthsService = async (dealerid, locationid, nonstockable, jobc
     const jobcardstatusSQL = jobcardstatus === null || jobcardstatus === undefined ? "NULL" : `'${jobcardstatus}'`;
     const nonstockableSQL = nonstockable === null || nonstockable === undefined ? "NULL" : `'${nonstockable}'`;
 
-    const query = `
-Declare @locationid int = ${locationid},
-@advisor varchar(50) = ${advisorSQL},
-@jobcard varchar(10) = ${jobcardstatusSQL},
-@stkable varchar(5)  = ${nonstockableSQL}
-	
-;WITH T1 AS
-		(
-		  SELECT A.Part_Number1,C.Qty,A.Current_status,A.LocationID,A.Dealerid,A.BIGID ,A.JobLineCloseDate  
-		  FROM z_scope..Create_Order_Request_TD001_${dealerid} A
-		  LEFT JOIN z_scope..CurrentStock1  B ON (A.LocationID = B.LocationID)
-		  LEFT  JOIN z_scope..CurrentStock2 C ON (C.Stockcode   = B.tcode AND C.PartNumber = A.Part_Number)	
-      LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1
-		  where Type='V' and A.current_status<>'Close'  AND C.Qty>0 AND pm.PartTypeID = 1 and (@rate IS NULL OR pm.landedcost >= @rate)
-		  )
-	select CONCAT(MONTH(dateadded), '-', YEAR(dateadded)) AS [Date] ,
-	SUM(ppni_val) AS PPNI_val,
-	ROUND(SUM(ppni_val) / 100000.0, 2) AS PPNI_Value 
-	from ${tableName} P
-	join T1 A on A.Bigid = P.Bigid
-	where (@locationid is null or p.locationid = @locationid) 
-	AND (@Advisor is null or advisor = @advisor)
-	and 
-	(
-       @stkable IS NULL OR P.All_Time_NonStck = @stkable
-	) AND
-	 (
-        (@jobcard IS NULL AND P.JobCardStatus IN ('OPEN','CLOSE'))
-        OR
-        (@jobcard IS NOT NULL AND P.JobCardStatus = @jobcard)
-  ) 
-	group by  YEAR(dateadded), MONTH(dateadded)
-	ORDER BY YEAR(dateadded) DESC, MONTH(dateadded) DESC;`
+    //     const query = `
+    // Declare @locationid int = ${locationid},
+    // @advisor varchar(50) = ${advisorSQL},
+    // @jobcard varchar(10) = ${jobcardstatusSQL},
+    // @stkable varchar(5)  = ${nonstockableSQL}
 
-    const result = await pool.request()
-      // .input('locationid', locationid)
-      // .input('stkable', nonstockable)
-      // .input('jobcard', jobcardstatus)
-      // .input('advisor', advisior)
+    // ;WITH T1 AS
+    // 		(
+    // 		  SELECT A.Part_Number1,C.Qty,A.Current_status,A.LocationID,A.Dealerid,A.BIGID ,A.JobLineCloseDate  
+    // 		  FROM z_scope..Create_Order_Request_TD001_${dealerid} A
+    // 		  LEFT JOIN z_scope..CurrentStock1  B ON (A.LocationID = B.LocationID)
+    // 		  LEFT  JOIN z_scope..CurrentStock2 C ON (C.Stockcode   = B.tcode AND C.PartNumber = A.Part_Number)	
+    //       LEFT JOIN z_scope..Part_Master pm on pm.brandid = A.BrandID and  pm.partnumber1 = A.Part_Number1
+    // 		  where Type='V' and A.current_status<>'Close'  AND C.Qty>0 AND pm.PartTypeID = 1 and (@rate IS NULL OR pm.landedcost >= @rate)
+    // 		  )
+    // 	select CONCAT(MONTH(dateadded), '-', YEAR(dateadded)) AS [Date] ,
+    // 	SUM(ppni_val) AS PPNI_val,
+    // 	ROUND(SUM(ppni_val) / 100000.0, 2) AS PPNI_Value 
+    // 	from ${tableName} P
+    // 	join T1 A on A.Bigid = P.Bigid
+    // 	where (@locationid is null or p.locationid = @locationid) 
+    // 	AND (@Advisor is null or advisor = @advisor)
+    // 	and 
+    // 	(
+    //        @stkable IS NULL OR P.All_Time_NonStck = @stkable
+    // 	) AND
+    // 	 (
+    //         (@jobcard IS NULL AND P.JobCardStatus IN ('OPEN','CLOSE'))
+    //         OR
+    //         (@jobcard IS NOT NULL AND P.JobCardStatus = @jobcard)
+    //   ) 
+    // 	group by  YEAR(dateadded), MONTH(dateadded)
+    // 	ORDER BY YEAR(dateadded) DESC, MONTH(dateadded) DESC;`
+
+    // const result = await pool.request()
+    //   // .input('locationid', locationid)
+    //   // .input('stkable', nonstockable)
+    //   // .input('jobcard', jobcardstatus)
+    //   // .input('advisor', advisior)
+    //   .input('rate', sql.VarChar, rate || null)
+    //   .query(query);
+
+    const request = pool.request()
+      .input('All_Time_NonStck', sql.VarChar, nonstockable || null)
+      .input('JobCardStatus', sql.VarChar, jobcardstatus || null)
       .input('rate', sql.VarChar, rate || null)
-      .query(query);
+      .input('DealerId', sql.Int, dealerid)
+      .input('LocationId', sql.Int, locationid)
+      .input('Advisor', sql.VarChar, advisior)
+      .input('View', sql.VarChar, 'GRAPH')
 
+    const result = await request.execute('z_scope.dbo.USP_APP_PPNI');
     return result;
   } catch (error) {
     throw new Error(`PPNIVALUE12Months failed: ${error.message}`);
@@ -986,110 +1020,110 @@ Declare @locationid int = ${locationid},
 const vehicleSearchService = async (dealerid, locationid, vehicleno, alltimenonstk, filter, issued, pageno, pagesize) => {
   try {
     const pool = await getPool()
-//     const query = `
-//             USE z_scope;
-// declare @pagesize int = ${pagesize}, @pageno int = ${pageno};
-// DECLARE @offset INT = (@pageno - 1) * @pagesize;
-// ;WITH data AS (
-//     SELECT latest, SUM(ISNULL(Qty, 0)) AS StockQty 
-//     FROM (
-//         SELECT 
-//             cs2.PartNumber, 
-//             CASE 
-//                 WHEN cs2.PartNumber = sm.partnumber1 THEN sm.subpartnumber1 
-//                 ELSE cs2.PartNumber 
-//             END AS latest,
-//             ISNULL(QTY, 0) AS QTY 
-//         FROM CurrentStock2 cs2
-//         JOIN CurrentStock1 cs1 ON cs1.tCode = cs2.StockCode
-//         JOIN LocationInfo li ON li.LocationID = cs1.LocationID
-//         LEFT JOIN substitution_master sm 
-//             ON sm.brandid = li.BrandID AND sm.partnumber1 = cs2.PartNumber
-//         WHERE cs1.LocationID = ${locationid}
-//     ) a
-//     GROUP BY latest
-// ),
+    //     const query = `
+    //             USE z_scope;
+    // declare @pagesize int = ${pagesize}, @pageno int = ${pageno};
+    // DECLARE @offset INT = (@pageno - 1) * @pagesize;
+    // ;WITH data AS (
+    //     SELECT latest, SUM(ISNULL(Qty, 0)) AS StockQty 
+    //     FROM (
+    //         SELECT 
+    //             cs2.PartNumber, 
+    //             CASE 
+    //                 WHEN cs2.PartNumber = sm.partnumber1 THEN sm.subpartnumber1 
+    //                 ELSE cs2.PartNumber 
+    //             END AS latest,
+    //             ISNULL(QTY, 0) AS QTY 
+    //         FROM CurrentStock2 cs2
+    //         JOIN CurrentStock1 cs1 ON cs1.tCode = cs2.StockCode
+    //         JOIN LocationInfo li ON li.LocationID = cs1.LocationID
+    //         LEFT JOIN substitution_master sm 
+    //             ON sm.brandid = li.BrandID AND sm.partnumber1 = cs2.PartNumber
+    //         WHERE cs1.LocationID = ${locationid}
+    //     ) a
+    //     GROUP BY latest
+    // ),
 
-// data2 AS (
-//     SELECT DISTINCT
-//         co.bigid,
-//         co.DealerId,
-//         co.LocationId,
-//         co.Vehiclenumber,
-//         co.jobcard_number,
-//         co.part_number1,
-//         CASE 
-//             WHEN co.Part_Number1 = sm.partnumber1 THEN sm.subpartnumber1 
-//             ELSE co.Part_Number1 
-//         END AS Latest,
-//         pm.partdesc,
-//         pm.category,
-//         co.Price,
-//         co.qty AS Qty,
-//         CASE 
-//             WHEN co.Final_close = 'N' THEN 'Open' 
-//             ELSE 'Close' 
-//         END AS Final_close,
-//         co.Price * co.Qty AS Value,
-//         co.Dateadded AS OrderDate,
-//         pr.All_Time_NonStck,
-//         iif(isnull(pr.price,0)>0,pr.PPNI_Val / pr.price,0) AS PPNI_Qty,
-//         CASE  WHEN co.Current_status <> 'Close'  THEN 'Not Issued' ELSE 'Issued' END AS IssueStatus,
-//         co.BrandID
-//     FROM Create_Order_Request_TD001_${dealerid} co
-//     LEFT JOIN substitution_master sm 
-//         ON sm.Brandid = co.brandid AND co.Part_Number1 = sm.partnumber1
-//     JOIN LocationInfo li ON li.LocationID = co.LocationID
-//     left JOIN z_scope..Part_Master pm 
-//         ON li.brandid = pm.brandid AND pm.partnumber = co.Part_Number1  
-//     LEFT JOIN [UAD_BI_PPNI].dbo.ppni_report_${dealerid} pr
-//         --ON pr.Jobcard_Number = co.Jobcard_number AND pr.PartNumber = co.Part_Number1
-//         ON pr.Bigid = co.Bigid
-//     WHERE co.vehiclenumber = @vehicleno
-// 	 AND (@filter IS NULL OR co.final_close = @filter)
-//         AND (@alltimenonstk IS NULL OR pr.All_Time_NonStck = @alltimenonstk)
-//         AND (
-//           @issued IS NULL OR
-//           (@issued = '0' AND co.JobLineCloseDate IS NULL) OR
-//           (@issued = '1' AND co.JobLineCloseDate IS NOT NULL)
-//         )
-// ),
-// groupstock AS (
-//     SELECT 
-//         lp.Latest,
-//         SUM(ISNULL(cs2.Qty, 0)) AS GroupStock
-//     FROM (
-//         SELECT DISTINCT
-//             COALESCE(sm.subpartnumber1, d2.Latest) AS Latest,
-//             sm.partnumber1 AS EquivalentPart,
-//             d2.BrandID
-//         FROM data2 d2
-//         LEFT JOIN substitution_master sm 
-//             ON (d2.Latest = sm.subpartnumber1 OR d2.Latest = sm.partnumber1)
-//             AND d2.BrandID = sm.BrandID
-//         UNION 
-//         SELECT Latest, Latest AS EquivalentPart, BrandID
-//         FROM data2
-//     ) lp
-//     JOIN CurrentStock2 cs2 ON cs2.PartNumber = lp.EquivalentPart
-//     JOIN CurrentStock1 cs1 ON cs1.tCode = cs2.StockCode
-//     JOIN LocationInfo li ON li.LocationID = cs1.LocationID
-//     WHERE li.DealerID = ${dealerid}
-//     GROUP BY lp.Latest
-// )
+    // data2 AS (
+    //     SELECT DISTINCT
+    //         co.bigid,
+    //         co.DealerId,
+    //         co.LocationId,
+    //         co.Vehiclenumber,
+    //         co.jobcard_number,
+    //         co.part_number1,
+    //         CASE 
+    //             WHEN co.Part_Number1 = sm.partnumber1 THEN sm.subpartnumber1 
+    //             ELSE co.Part_Number1 
+    //         END AS Latest,
+    //         pm.partdesc,
+    //         pm.category,
+    //         co.Price,
+    //         co.qty AS Qty,
+    //         CASE 
+    //             WHEN co.Final_close = 'N' THEN 'Open' 
+    //             ELSE 'Close' 
+    //         END AS Final_close,
+    //         co.Price * co.Qty AS Value,
+    //         co.Dateadded AS OrderDate,
+    //         pr.All_Time_NonStck,
+    //         iif(isnull(pr.price,0)>0,pr.PPNI_Val / pr.price,0) AS PPNI_Qty,
+    //         CASE  WHEN co.Current_status <> 'Close'  THEN 'Not Issued' ELSE 'Issued' END AS IssueStatus,
+    //         co.BrandID
+    //     FROM Create_Order_Request_TD001_${dealerid} co
+    //     LEFT JOIN substitution_master sm 
+    //         ON sm.Brandid = co.brandid AND co.Part_Number1 = sm.partnumber1
+    //     JOIN LocationInfo li ON li.LocationID = co.LocationID
+    //     left JOIN z_scope..Part_Master pm 
+    //         ON li.brandid = pm.brandid AND pm.partnumber = co.Part_Number1  
+    //     LEFT JOIN [UAD_BI_PPNI].dbo.ppni_report_${dealerid} pr
+    //         --ON pr.Jobcard_Number = co.Jobcard_number AND pr.PartNumber = co.Part_Number1
+    //         ON pr.Bigid = co.Bigid
+    //     WHERE co.vehiclenumber = @vehicleno
+    // 	 AND (@filter IS NULL OR co.final_close = @filter)
+    //         AND (@alltimenonstk IS NULL OR pr.All_Time_NonStck = @alltimenonstk)
+    //         AND (
+    //           @issued IS NULL OR
+    //           (@issued = '0' AND co.JobLineCloseDate IS NULL) OR
+    //           (@issued = '1' AND co.JobLineCloseDate IS NOT NULL)
+    //         )
+    // ),
+    // groupstock AS (
+    //     SELECT 
+    //         lp.Latest,
+    //         SUM(ISNULL(cs2.Qty, 0)) AS GroupStock
+    //     FROM (
+    //         SELECT DISTINCT
+    //             COALESCE(sm.subpartnumber1, d2.Latest) AS Latest,
+    //             sm.partnumber1 AS EquivalentPart,
+    //             d2.BrandID
+    //         FROM data2 d2
+    //         LEFT JOIN substitution_master sm 
+    //             ON (d2.Latest = sm.subpartnumber1 OR d2.Latest = sm.partnumber1)
+    //             AND d2.BrandID = sm.BrandID
+    //         UNION 
+    //         SELECT Latest, Latest AS EquivalentPart, BrandID
+    //         FROM data2
+    //     ) lp
+    //     JOIN CurrentStock2 cs2 ON cs2.PartNumber = lp.EquivalentPart
+    //     JOIN CurrentStock1 cs1 ON cs1.tCode = cs2.StockCode
+    //     JOIN LocationInfo li ON li.LocationID = cs1.LocationID
+    //     WHERE li.DealerID = ${dealerid}
+    //     GROUP BY lp.Latest
+    // )
 
-// SELECT count(part_number1)  OVER() as Count,
-//     d2.*,
-//     ISNULL(d.StockQty, 0) AS StockQty,
-//     ISNULL(gs.GroupStock, 0) AS GroupStock
-// FROM data2 d2
-// LEFT JOIN data d ON d.latest = d2.Latest
-// LEFT JOIN groupstock gs ON gs.Latest = d2.Latest
-// Where LocationID = @LocationId
-// order by value desc
-// OFFSET @offset ROWS
-// FETCH NEXT @pagesize ROWS ONLY;
-// `
+    // SELECT count(part_number1)  OVER() as Count,
+    //     d2.*,
+    //     ISNULL(d.StockQty, 0) AS StockQty,
+    //     ISNULL(gs.GroupStock, 0) AS GroupStock
+    // FROM data2 d2
+    // LEFT JOIN data d ON d.latest = d2.Latest
+    // LEFT JOIN groupstock gs ON gs.Latest = d2.Latest
+    // Where LocationID = @LocationId
+    // order by value desc
+    // OFFSET @offset ROWS
+    // FETCH NEXT @pagesize ROWS ONLY;
+    // `
     const query = `
     USE z_scope;
 declare @pagesize int = ${pagesize}, @pageno int = ${pageno};
@@ -1247,6 +1281,7 @@ FETCH NEXT @pagesize ROWS ONLY
 
   }
 }
+
 const gainerListingService = async (dealerid, locationid, partnumber) => {
   try {
     const pool = await getPool()
@@ -1504,6 +1539,7 @@ const vehicleSearchlogsService = async (moduleName, event, details, userid, loca
     throw new Error(`vehicleSearchlogsService failed : ${error.message}`);
   }
 }
+
 const viewLogService = async (type, partnumber, vehiclenumber, from, to) => {
   const pool = await getPool()
   const query = `use [z_scope] EXEC dbo.sp_dealerapplogsView @type,@partnumber,@vehiclenumber,@from,@to`
@@ -1552,7 +1588,16 @@ const versionDetailService = async () => {
 const appSwitcherService = async (userId) => {
   try {
     const pool = await getPool()
-    const query = `use z_scope select IIF(SUM(CAST(OgsStatus AS INT))>0,1,0)IsSimsActive , IIF(SUM(CAST(SharingStatus AS INT))>0,1,0)IsGainerActive from locationinfo where dealerid  = (select top 1 DealerID from VW_SpmLocation where EmpID = @userId )`
+    // const query = `use z_scope select IIF(SUM(CAST(OgsStatus AS INT))>0,1,0)IsSimsActive , IIF(SUM(CAST(SharingStatus AS INT))>0,1,0)IsGainerActive from locationinfo where dealerid  = (select top 1 DealerID from VW_SpmLocation where EmpID = @userId )`
+    const query = `
+    Declare @IsBDM char(1);
+    USE z_scope
+    select  @IsBDM =  CASE WHEN (IsBDM = 'Y' or IsZBDM = 'Y' or IsFS= 'Y') THEN 'Y' ELSE 'N' END from AdminMaster_GEN where bintId_Pk = @userId
+
+    select CASE WHEN @IsBDM = 'Y' THEN '1' ELSE IIF(SUM(CAST(OgsStatus AS INT))>0,1,0)END AS IsSimsActive , 
+    IIF(SUM(CAST(SharingStatus AS INT))>0,1,0)IsGainerActive 
+    from Dealer_Workshop_Master where dealerid  = (select top 1 DealerID from Dealer_User_Relation where userid = @userId )
+    `
     const result = await pool.request().input('userId', sql.Int, userId).query(query)
     return result.recordset
   } catch (error) {
