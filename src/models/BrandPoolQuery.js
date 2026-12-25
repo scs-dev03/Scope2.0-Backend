@@ -219,4 +219,66 @@ JOIN Part_Master(NOLOCK) f on li.brandid = f.brandid and f.partnumber1 = td.part
 where SellerFreeStock > 0 and li.Dealer not LIKE '%test%'
 
 `
-export {PC_NM_Pool_Mailer,Honda4W_Brand_Pool_Query}
+
+function BrandPoolQuery(BrandId){
+ const query = `
+ drop table if exists #tempdata
+select 
+  A.PARTNUMBER1 Partnumber,     isnull(A.DISCOUNT,0) 'Discount' ,     A.AUTOREMOVAL 'RemovalFlag', A.LOCATIONID,
+  X2.QTY,
+a.REASON 'ReasonOfRemoval',       
+ISNULL(X2.QTY,0)-(select isnull(sum(InTransactQty),0) PoRcvQty
+  from VW_SH_InTransactQty
+  WHERE LocationID=A.locationid
+            AND PartNumber=A.PARTNUMBER)AS SellerFreeStock,
+
+CONVERT(VARCHAR(20), X1.stockdate,106) 'LatestStockDate',     
+CASE WHEN A.DISCOUNT>=0 AND  A.DISCOUNT<15 THEN '0-14%'  WHEN A.DISCOUNT>=15 AND  A.DISCOUNT<25 THEN '15-24%'  WHEN A.DISCOUNT>=25 AND  A.DISCOUNT<35 THEN '25-34%' 
+
+WHEN A.DISCOUNT>=35 AND  A.DISCOUNT<=50 THEN '35-50%'  WHEN A.DISCOUNT>50  THEN '51% or higher%' END 'DiscountSlab', 
+
+coalesce(a.UpdatedDate,a.addeddate) as UpdatedDate
+
+into #tempdata  
+
+FROM SH_UPLOADNONMOVINGPART A       
+  
+
+ LEFT JOIN SH_BrandBlockListUpload BB (NOLOCK) ON (A.PARTNUMBER=BB.Partnumber)     
+    
+
+ LEFT JOIN  CurrentStock1 X1(NOLOCK) ON(A.LOCATIONID = X1.LOCATIONID)      
+
+ LEFT JOIN  CurrentStock2 X2(NOLOCK) ON(X1.tCode = X2.StockCode AND A.PARTNUMBER1 = X2.PARTNUMBER)      
+
+
+WHERE A.BRANDID=${BrandId} 
+
+and BB.PartNumber is NULL and a.addedtype ='B' and a.AUTOREMOVAL = 'N'  
+
+select li.Brand , li.Dealer , li.Location ,li.OEMCODE DealerCode ,li.State , li.City  , 
+''''+td.Partnumber PartNumber,
+F.partdesc DESCRIPTION,     
+
+F.Category PARTTYPE,     
+
+ISNULL(F.MRP,0) MRP,     
+
+ISNULL(F.landedcost,0) NDP,     Discount ,
+CAST((ISNULL(F.MRP,0)-ISNULL(F.MRP,0)*td.DISCOUNT*.01)AS DECIMAL (18,2)) as 'Discounted Unit Price'
+, RemovalFlag,
+ReasonOfRemoval,       
+ SellerFreeStock,
+LatestStockDate,     
+DiscountSlab, 
+ROUND(ISNULL(td.QTY,0)*ISNULL(F.landedcost,0),2)'PARTVALUE(NDP)',
+UpdatedDate 
+from #tempdata td
+JOIN LocationInfo li on li.LocationID = td.LOCATIONID 
+JOIN Part_Master(NOLOCK) f on li.brandid = f.brandid and f.partnumber1 = td.partnumber
+where SellerFreeStock > 0 and li.Dealer not LIKE '%test%'
+
+`
+ return query
+}
+export {PC_NM_Pool_Mailer,Honda4W_Brand_Pool_Query,BrandPoolQuery}

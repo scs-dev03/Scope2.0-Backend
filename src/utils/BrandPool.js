@@ -32,7 +32,7 @@ async function exportAndCheckSize({ query, filenamePrefix }) {
 
     const outputZipPath = path.join(process.env.LOCAL_FOLDER, `${filenamePrefix}_${date}.zip`);
     await zipCsvFile(filePath, outputZipPath);
-
+    fs.unlinkSync(filePath);
     console.log('📦 CSV zipped successfully!');
     return {
       success: true,
